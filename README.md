@@ -22,7 +22,7 @@
 - **音频输出**：TI **TLV320AIC** DAC
 - **系统**：Yocto Linux（Kernel `4.4.22`，`systemd` + `BusyBox`），**无需修改任何签名启动分区**即可在 `USRDATA (mtd10)` 上实现持久化 Root
 
-更多硬件参数与分区表请查看 [docs/hardware-notes.md](docs/hardware-notes.md)。
+更多参数与分区详情请查看 [硬件规格与分区笔记](docs/hardware-notes.md)。
 
 ---
 
@@ -56,9 +56,9 @@ dingdong-mini2-ha-va/
 
 请严格按以下顺序操作，**务必先完成只读全量备份再进行任何刷写**：
 
-1. 阅读安全边界与硬件信息：[docs/hardware-notes.md](docs/hardware-notes.md)
-2. 进入 BROM 模式并完成 128 MB NAND 全量只读备份：[docs/01-brom-and-backup.md](docs/01-brom-and-backup.md)
-3. 构建并刷入持久化 `USRDATA`，开启 ADB Shell / Root / SSH / RNDIS：[docs/02-root-adb-ssh.md](docs/02-root-adb-ssh.md)
+1. 阅读 [安全边界与硬件信息](docs/hardware-notes.md)
+2. [进入 BROM 模式并完成 128 MB NAND 全量只读备份](docs/01-brom-and-backup.md)
+3. [构建并刷入持久化 USRDATA，开启 ADB Shell / Root / SSH / RNDIS](docs/02-root-adb-ssh.md)
 
 ---
 

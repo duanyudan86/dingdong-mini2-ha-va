@@ -83,4 +83,4 @@ python tools\nand-reader\dump_nand_readonly.py --out-dir backup
 
 确认日志末尾出现 `Spot-check ... MATCH OK!` 和 `ALL DONE! Safe to unplug speaker.`，并将 `backup/` 目录妥善异地保存（建议设为只读归档，切勿覆盖）。
 
-完成备份后，可继续阅读 [02-root-adb-ssh.md](02-root-adb-ssh.md) 开启持久化 ADB Shell、Root 与 SSH。
+完成备份后，可继续阅读 [开启持久化 ADB Shell、Root 权限与 Dropbear SSH](02-root-adb-ssh.md)。
