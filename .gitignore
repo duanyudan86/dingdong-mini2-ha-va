@@ -1,0 +1,42 @@
+# Python / virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local firmware backups & large binary images
+backup/
+work/
+vendor-tools/
+mtkclient/
+*.ubi
+*.ubifs
+*.img
+*.raw
+*.dump
+*.bin
+!tools/nand-reader/prebuilt/mt8516_nand_reader.bin
+
+# Build artifacts & logs
+*.elf
+*.o
+*.a
+*.so
+*.log
+logs/
+
+# Private keys, credentials & local configs
+*host_key*
+*.key
+*.pem
+*.pub
+adb_keys
+wpa_supplicant.conf
+shadow
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
