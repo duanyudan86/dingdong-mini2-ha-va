@@ -1,6 +1,6 @@
 # dingdong-mini2-ha-va
 
-将**京东叮咚 mini2 智能音箱（型号 `LS-TOP2` / MediaTek MT8516）**改造为 **Home Assistant 本地语音助手（ESPHome Native API）** 的开源项目，充分发挥其 **6 麦环形拾音阵列 + 硬件参考回采（8 通道 TDM）** 与**自适应声学校准**能力，让停服老硬件重新焕发活力。
+将**京东叮咚 mini2 智能音箱（型号 `LS-TOP2` / MediaTek MT8516）**改造为 **Home Assistant 本地语音助手（ESPHome Native API）+ Sendspin / Music Assistant 音乐播放器** 的开源项目，充分发挥其 **6 麦环形拾音阵列 + 硬件参考回采（8 通道 TDM）** 与**自适应声学校准**能力，让停服老硬件重新焕发活力。
 
 > **当前阶段：底层解锁与固件备份**  
 > 当前提供进入 MT8516 BROM 模式、128 MB SLC NAND 严格只读全量备份，以及不触碰任何签名启动分区的持久化 Root / ADB Shell / Dropbear SSH / USB RNDIS 改造方案与自研工具。
@@ -11,7 +11,7 @@
 
 - [x] **Phase 1**：进入 BROM 模式、自研只读 SRAM NAND 全量备份工具、持久化 Root / ADB / Dropbear SSH / USB RNDIS、自动停用失效云端服务
 - [ ] **Phase 2**：6 麦环形阵列音频链路解析、硬件参考回采（AEC）/ 声源定位（DOA）与**自适应声学校准**
-- [ ] **Phase 3**：基于 **ESPHome Native API** 的 Home Assistant Assist 原生 C 语音卫星与本地唤醒（KWS）
+- [ ] **Phase 3**：基于 **ESPHome Native API** 的 Home Assistant Assist 原生 C 语音卫星、本地唤醒（KWS），以及 **Sendspin / Music Assistant** 多房间播放、TTS 混音闪避（Ducking）与播音打断协同
 
 ---
 
