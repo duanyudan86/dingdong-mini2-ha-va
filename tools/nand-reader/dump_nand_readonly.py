@@ -222,10 +222,18 @@ def main() -> None:
             mtk.port.close()
             return
 
-        if hasattr(mtk.port.cdc, "buffer") and mtk.port.cdc.buffer:
-            rx_stash.extend(mtk.port.cdc.buffer)
-            mtk.port.cdc.buffer.clear()
-            log(f"Drained {len(rx_stash)} buffered bytes from cdc.buffer")
+        # NOTE: Do NOT read mtk.port.cdc.buffer — in mtkclient's UsbClass it is a
+        # pre-allocated 1 MiB zero-filled scratch array, not an RX FIFO.
+        if hasattr(mtk.port.cdc, "rxleft") and mtk.port.cdc.rxleft:
+            rx_stash.extend(mtk.port.cdc.rxleft)
+            mtk.port.cdc.rxleft.clear()
+        if hasattr(mtk.port.cdc, "queue") and mtk.port.cdc.queue is not None:
+            while not mtk.port.cdc.queue.empty():
+                chunk = mtk.port.cdc.queue.get_nowait()
+                if chunk:
+                    rx_stash.extend(chunk)
+        if rx_stash:
+            log(f"Drained {len(rx_stash)} leftover RX bytes from mtkclient")
 
         early = usb_read_exact(ep_in, 16, timeout_ms=5000)
         e_in, e_out, txm, rxm = struct.unpack_from("<BBHH", early, 8)

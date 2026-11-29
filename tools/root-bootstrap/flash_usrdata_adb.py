@@ -156,6 +156,12 @@ def parse_args() -> argparse.Namespace:
         help="Path or command name for adb (default: adb in PATH)",
     )
     parser.add_argument(
+        "--wait-timeout",
+        type=int,
+        default=180,
+        help="Seconds to wait for BROM USB connection (default: 180)",
+    )
+    parser.add_argument(
         "--log",
         type=Path,
         default=REPO_ROOT / "flash_usrdata_adb.log",
@@ -197,16 +203,16 @@ def main() -> None:
                 log("Existing 0E8D:0003 detected. Waiting for UNPLUG...")
                 t0 = time.time()
                 while has_brom_usb():
-                    if time.time() - t0 > 120:
+                    if time.time() - t0 > args.wait_timeout:
                         log("TIMEOUT waiting for unplug.")
                         return
                     time.sleep(0.3)
                 time.sleep(0.5)
 
-            log("Waiting for NEW 0E8D:0003 BROM connection (up to 120s)...")
+            log(f"Waiting for NEW 0E8D:0003 BROM connection (up to {args.wait_timeout}s)...")
             t0 = time.time()
             while not has_brom_usb():
-                if time.time() - t0 > 120:
+                if time.time() - t0 > args.wait_timeout:
                     log("TIMEOUT waiting for BROM plug-in.")
                     return
                 time.sleep(0.2)
@@ -218,6 +224,16 @@ def main() -> None:
             log("ERR: BROM handshake failed.")
             return
         log(f"BROM OK: hwcode=0x{mtk.config.hwcode:x} hwver=0x{mtk.config.hwver:x}")
+
+        # Force iFLYOS lk.bin into Fastboot (0x204330 checks WDT_NONRST_REG 0x10007024 bit 2)
+        # so the speaker enters Fastboot reliably even if Vol+/Vol- are released early.
+        try:
+            cur_nr = mtk.preloader.read32(0x10007024)
+            cur_val = cur_nr[0] if isinstance(cur_nr, list) and cur_nr else (cur_nr if isinstance(cur_nr, int) else 0)
+            ok_fb = mtk.preloader.write32(0x10007024, (cur_val | 0x4))
+            log(f"Set WDT_NONRST_REG (0x10007024) fastboot flag: cur=0x{cur_val:x} ok={ok_fb}")
+        except Exception as e:
+            log(f"WARN: Could not set 0x10007024 fastboot flag: {e}")
 
         lk_data = args.lk.read_bytes()
         if not send_da_raw(mtk.preloader, 0x201000, lk_data):
@@ -234,7 +250,11 @@ def main() -> None:
         fb_ok = False
         for sec in range(1, 16):
             time.sleep(1)
-            r = subprocess.run([fastboot_exe, "devices"], capture_output=True, text=True, timeout=5)
+            try:
+                r = subprocess.run([fastboot_exe, "devices"], capture_output=True, text=True, timeout=15)
+            except subprocess.TimeoutExpired:
+                log(f"WARN: fastboot devices timed out at +{sec}s")
+                continue
             if r.stdout.strip():
                 log(f"FASTBOOT READY at +{sec}s: {r.stdout.strip()}")
                 fb_ok = True
@@ -250,7 +270,7 @@ def main() -> None:
             log("ERR: fastboot erase USRDATA failed! Stopping.")
             return
 
-        rc, _ = run_cmd([fastboot_exe, "flash", "USRDATA", str(args.ubi)], timeout=60)
+        rc, _ = run_cmd([fastboot_exe, "flash", "USRDATA", str(args.ubi)], timeout=90)
         if rc != 0:
             log("ERR: fastboot flash USRDATA failed! Stopping.")
             return
@@ -258,11 +278,15 @@ def main() -> None:
         log("USRDATA flashed cleanly! Rebooting speaker into normal Linux OS...")
         run_cmd([fastboot_exe, "reboot"], timeout=15)
 
-        log("Waiting up to 40s for normal Linux boot & USB ADB/RNDIS enumeration...")
+        log("Waiting up to 90s for normal Linux boot & USB ADB/RNDIS enumeration...")
         adb_found = False
-        for sec in range(2, 42, 2):
+        for sec in range(2, 92, 2):
             time.sleep(2)
-            r = subprocess.run([adb_exe, "devices"], capture_output=True, text=True, timeout=5)
+            try:
+                r = subprocess.run([adb_exe, "devices"], capture_output=True, text=True, timeout=15)
+            except subprocess.TimeoutExpired:
+                log(f"WARN: adb devices timed out at +{sec}s")
+                continue
             lines = [
                 line.strip()
                 for line in r.stdout.splitlines()
@@ -272,12 +296,21 @@ def main() -> None:
                 log(f"ADB DEVICE DETECTED at +{sec}s: {lines}")
                 adb_found = True
                 break
-            if sec in (10, 20, 30, 40):
+            if sec in (16, 30, 60, 90):
                 log(f"USB scan at +{sec}s:\n{list_mtk_usb() or '(none)'}")
 
         if adb_found:
             time.sleep(1)
-            run_cmd([adb_exe, "shell", "id; uname -a; cat /etc/os-release; df -h; free -m"], timeout=15)
+            run_cmd(
+                [
+                    adb_exe,
+                    "shell",
+                    "(/bin/busybox id || id || whoami); uname -a; "
+                    "(cat /etc/os-release 2>/dev/null || cat /etc/version 2>/dev/null || true); "
+                    "df -h; free -m",
+                ],
+                timeout=20,
+            )
         else:
             log("ADB device not listed by adb yet (check USB scan above for 0E8D:2005 driver status).")
     finally:

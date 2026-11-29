@@ -17,6 +17,9 @@ mtkclient/
 *.dump
 *.bin
 !tools/nand-reader/prebuilt/mt8516_nand_reader.bin
+!firmware/2018_baseline/*.bin
+!firmware/2018_baseline/*.ubi
+!firmware/2018_baseline/*.gz
 
 # Build artifacts & logs
 *.elf
