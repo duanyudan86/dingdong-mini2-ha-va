@@ -27,6 +27,8 @@ pip install -r mtkclient\requirements.txt
 
 ## 3. 单独手动备份与解包（可选）
 
+只读备份支持东芝 `98 F1` 和三星 `EC F1 00 95 42 C6` 的 128 MiB SLC NAND。芯片 ID 会记录到备份日志中。
+
 一键向导会自动完成以下两步；如需单独运行：
 
 ```powershell

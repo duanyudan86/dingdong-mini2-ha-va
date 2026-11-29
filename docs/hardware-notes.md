@@ -6,14 +6,16 @@
 | :--- | :--- |
 | **型号 / SoC** | 京东叮咚 mini2（`LS-TOP2`），MediaTek **MT8516**（4×Cortex-A35 `aarch64`，BROM `hwcode=0x8167`） |
 | **内存** | 256 MB DDR3L（Linux 可用 `241.8 MiB`，清理云端与 `appmainprog` 后空闲 **`~205–210 MiB`** + **96 MiB ZRAM**） |
-| **闪存** | Toshiba **TC58BVG0S3HTA00** 128 MB SLC NAND（`98 F1 80 15 ...`，`2048+64 B` 页、`128 KiB` 块、12-bit/1024B ECC、PRBS-15） |
+| **闪存** | 128 MiB SLC NAND，实测有东芝 **TC58BVG0S3HTA00**（`98 F1 80 15 …`，12-bit/1024 B ECC）和三星（`EC F1 00 95 42 C6 …`）。两种颗粒均使用 `2048+64 B` 页和 `128 KiB` 擦除块，原始备份可用 PRBS-15 解扰。 |
 | **音频链路** | 2×X-Powers **AC108** → ALSA `hw:0,1`（**8 通道 TDM：6 麦阵列 + 2 路扬声器硬件回采 Ref**）；TI **TLV320AIC** DAC → `hw:0,0` |
 | **无线 / 外设** | MT8516 CONSYS Wi-Fi (`wlan0`) + 蓝牙（`6620_launcher` / `btservice`）；灯环 `1-003f` / `0-002c`；按键 `event0`/`event1` |
+
+三星颗粒已验证全量只读备份和分区解包。仓库所附的 2018 基线固件包以东芝颗粒为发布目标。
 
 ## 2. 安全启动链与 128 MB 分区规划
 
 - **安全边界**：BootROM 熔断 `SBC = True`，`UBOOT` 验证 `TEE`/`BOOTIMG` 的 RSA-2048 FIT 签名，内核验证 `ROOTFS` 尾部 `UBIC` RSA 校验块。**严禁刷入未官方签名的 `UBOOT`、`TEE`、`BOOTIMG` 或自改 `ROOTFS`，也不得修改 `pgpt`、`NVRAM`、`SEC_RO`、`BMT_RSV`。**
-- **2018 出厂基线统一**：不同年份固件共享同一 RSA-2048 公钥（`UBOOT[:0x2e1fc]` 一致），因此所有设备均可安全对齐至官方签名的 2018 `Slot A`（开机通过 `/data/usr/bin/android-gadget-setup` 离线自启，不依赖 Wi-Fi/云端）。
+- **2018 出厂基线统一**：已验证可刷写的东芝版本在不同年份固件中共享同一 RSA-2048 公钥（`UBOOT[:0x2e1fc]` 一致），可对齐至官方签名的 2018 `Slot A`（开机通过 `/data/usr/bin/android-gadget-setup` 离线自启，不依赖 Wi-Fi/云端）。
 
 | MTD 设备 | 分区名 | 偏移 | 大小 | 刷机后用途 |
 | :--- | :--- | :--- | ---: | :--- |
