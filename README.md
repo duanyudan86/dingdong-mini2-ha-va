@@ -8,7 +8,7 @@
 
 | 设备型号 | 主控与内存 | 闪存与系统 | 拾音与音频硬件 | 当前状态 |
 | :--- | :--- | :--- | :--- | :--- |
-| **京东叮咚 mini2（`LS-TOP2`）** | MediaTek **MT8516**（4×A35 `aarch64`）、256 MB DDR3L（停用云端后空闲约 `207 MB`） | 128 MB SLC NAND、Yocto Linux `4.4.22`（免改签名启动分区，于 `USRDATA/mtd10` 持久化 Root） | 双 X-Powers **AC108**（**6 麦环形阵列 + 2 路扬声器硬件参考回采，8ch TDM**）+ TI **TLV320AIC** DAC | ✅ 已完成只读全量备份、持久化 Root / ADB / SSH / RNDIS 与云端停用 |
+| **京东叮咚 mini2（`LS-TOP2`）** | MediaTek **MT8516**（4×A35 `aarch64`）、256 MB DDR3L | 128 MB SLC NAND、Yocto Linux `4.4.22` | 双 X-Powers **AC108**（**6 麦环形阵列 + 2 路扬声器硬件参考回采，8ch TDM**）+ TI **TLV320AIC** DAC | ✅ 已完成只读全量备份、持久化 Root / ADB / SSH / RNDIS 与云端停用 |
 
 更多参数与分区详情请查看 [硬件规格与分区笔记](docs/hardware-notes.md)。
 
