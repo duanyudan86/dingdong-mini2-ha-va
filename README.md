@@ -1,53 +1,68 @@
 # dingdong-mini2-ha-va
 
-一键将**京东叮咚 mini2（`LS-TOP2` / MT8516）**从停服原厂系统解锁为干净的 **2018 出厂基线 + Root ADB + Dropbear SSH + 极致资源释放环境**（无任何业务绑定与单机隐私污染），为接入 Home Assistant 语音卫星与音乐播放打好统一底座。
+京东叮咚 mini2 一键刷机与资源释放工具。
+
+将原厂停服系统重置为纯净 2018 出厂基线，开启 Root ADB 与 Dropbear SSH，释放闲置内存与闪存空间，零业务残留。
+
+- 适用设备：京东叮咚 mini2，型号 `LS-TOP2`，芯片 `MT8516`，东芝 128 MB SLC NAND
+- 运行环境：Windows 原生运行，无需 WSL2
 
 ## 路线图
 
-- [x] **Phase 1**：只读 128 MB NAND 备份、硬件/RSA 门禁、一键对齐 2018 基线、纯净通用 Root/SSH 与极致资源释放
-- [ ] **Phase 2**：6 麦阵列 + 2 路硬件参考回采（8ch TDM）与自适应声学校准
-- [ ] **Phase 3**：ESPHome Assist 本地语音卫星与 Sendspin / Music Assistant 音乐播放
+- [x] **Phase 1**：128 MB 只读备份、硬件门禁校验、2018 基线对齐、纯净 Root/SSH 与资源释放
+- [ ] **Phase 2**：6 麦阵列与 2 路回采声学校准
+- [ ] **Phase 3**：Home Assistant 本地语音卫星与音乐播放
 
-## 快速开始（3 步完成，无需 WSL2）
+## 准备条件
 
-> **操作前提**：自备支持数据传输的 Micro-USB 数据线（原装线仅供电）；每次进 BROM 前**先开脚本等待，再按住 `Vol+` + `Vol-` 插线**。
+1. 准备一根支持数据传输的 Micro-USB 数据线，原装充电线不支持数据传输。
+2. 安装 Python 3、Android Platform-Tools，并将 `adb`、`fastboot` 加入系统 `PATH`。
+3. 克隆 [mtkclient](https://github.com/bkerler/mtkclient)，首次使用按 [驱动与 BROM 配置](docs/01-brom-and-backup.md) 用 Zadig 安装 `WinUSB` 驱动。
 
-1. **装驱动（仅首次）**：按 [驱动与 BROM 说明](docs/01-brom-and-backup.md) 克隆 `mtkclient` 并用 `wait_brom.py` + Zadig 安装 `WinUSB`；将 `adb` / `fastboot` 加入 `PATH`。
-2. **双击 [`start.bat`](start.bat)**（或运行 `python dingdong_setup.py`）：
-   - **第 1 次插线**：全片 128 MB 只读备份 → PRBS-15 解扰拆区 → UBOOT/RSA 公钥硬件核验；
-   - **拔线后第 2 次插线**：刷入纯净通用 `USRDATA` → 2019 OTA 自动安全降级对齐 2018 Slot A → 校验 0-ECC 健康读写 → 回收 Slot B 存储 → 可选自动配网。
-3. **联网与登录**（详看 [使用与救砖指南](docs/02-root-adb-ssh.md)）：
-   ```powershell
-   adb shell dd-wifi "你的WiFi名称" "你的WiFi密码"
-   ssh root@<音箱IP>   # 默认密码 dingdong，登录后请用 passwd 修改
-   ```
+## 刷机步骤
 
-## 刷机后释放的设备资源（0 业务污染）
+每次进入 BROM 均遵循同一顺序：先运行脚本等待，再按住机身 `Vol+` 与 `Vol-` 插入数据线，保持 3 秒后松手。
 
-| 资源项 | 状态 / 容量 | 说明 |
+1. 双击根目录 [`start.bat`](start.bat)，或在终端运行 `python dingdong_setup.py`。
+2. 脚本提示等待连接时，按住 `Vol+` + `Vol-` 接入音箱，自动完成 128 MB 只读备份、解扰拆区与硬件门禁校验。
+3. 备份完成后按提示拔掉数据线，等待 2 秒，再次按住 `Vol+` + `Vol-` 接入音箱。
+4. 脚本自动刷入通用提权镜像、对齐 2018 Slot A 基线、校验闪存健康并回收 Slot B 空间。
+5. 刷机完成后配置 Wi-Fi 并登录 SSH，默认密码为 `dingdong`，首次登录后用 `passwd` 修改。
+
+```powershell
+adb shell dd-wifi "你的WiFi名称" "你的WiFi密码"
+ssh root@<音箱IP>
+```
+
+进阶参数、USB 转发 SSH 与救砖流程见 [使用与救砖指南](docs/02-root-adb-ssh.md)。
+
+## 释放后的设备资源
+
+| 项目 | 容量 / 规格 | 说明 |
 | :--- | :--- | :--- |
-| **可用物理内存** | **~205–210 MiB** / 241.8 MiB | 自动停用京东云端、`appmainprog`、`logupload`、抓包及重复 syslog |
-| **ZRAM 压缩交换** | **96 MiB**（`/dev/zram0`） | `lzo` 4 流压缩、0 闪存磨损，附带小内存音频 VM 调优 |
-| **`/data` (`mtd10`)** | **~13 MiB**（`noatime,compr=zlib`） | 仅保留 Root ADB、Dropbear SSH、配网工具，保留设备自身原厂 MAC |
-| **`/data/opt` (`mtd9`)** | **~36 MiB 有效**（45 MiB 原始） | 回收闲置 Slot B `ROOTFS2`（自动跳过坏块，`noatime,compr=zlib`） |
-| **`/data/models` (`mtd3`)** | **~2.5 MiB 有效**（5.75 MiB 原始） | 回收闲置 Slot B `BOOTIMG2`（`noatime,compr=zlib`） |
+| 物理可用内存 | ~205–210 MiB | 停用原厂云端、语音主程序、日志上传与冗余 syslog |
+| ZRAM 交换区 | 96 MiB | `/dev/zram0`，4 路 `lzo` 压缩，零闪存写入磨损 |
+| `/data` | ~13 MiB | 对应 `mtd10`，开启 `noatime,compr=zlib`，保留原厂 MAC |
+| `/data/opt` | ~36 MiB 可用 | 回收闲置 Slot B `mtd9`，自动跳过坏块，开启 zlib 压缩 |
+| `/data/models` | ~2.5 MiB 可用 | 回收闲置 Slot B `mtd3`，开启 zlib 压缩 |
 
-## 仓库结构
+## 目录结构
 
 ```text
 dingdong-mini2-ha-va/
-├── start.bat / dingdong_setup.py       # 一键备份、硬件核验、对齐 2018 基线与资源释放向导
-├── firmware/2018_baseline/             # 预置 2018 基线、userdata_universal.ubi 与 SHA-256 清单
+├── start.bat                   # Windows 一键入口
+├── dingdong_setup.py           # 备份、校验、刷机与资源释放主程序
+├── firmware/2018_baseline/     # 2018 官方基线、通用提权镜像与校验清单
 ├── docs/
-│   ├── 01-brom-and-backup.md           # BROM WinUSB 驱动配置（首次一次）
-│   ├── 02-root-adb-ssh.md              # 向导参数、dd-wifi / SSH / 构建与救砖
-│   └── hardware-notes.md               # LS-TOP2 / MT8516 硬件规格与安全边界
+│   ├── 01-brom-and-backup.md   # BROM 与 WinUSB 驱动配置
+│   ├── 02-root-adb-ssh.md      # 进阶用法、镜像构建与救砖
+│   └── hardware-notes.md       # 硬件规格与安全边界
 └── tools/
-    ├── nand-reader/                    # BROM 锁定、只读 NAND 备份与 PRBS-15 解包源码及工具
-    └── root-bootstrap/                 # userdata_universal 构建脚本、Fastboot 引导与 mtd_flasher 源码
+    ├── nand-reader/            # 只读 NAND 备份与解扰工具
+    └── root-bootstrap/         # 通用镜像构建、Fastboot 引导与刷写工具
 ```
 
-## 外部依赖与免责声明
+## 依赖与声明
 
-- 外部依赖：[bkerler/mtkclient](https://github.com/bkerler/mtkclient)、[Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)、[Zadig](https://zadig.akeo.ie/)。
-- 本项目仅供个人学习与旧硬件再利用，**严禁改动 `pgpt`、`UBOOT`、`NVRAM`、`SEC_RO`、`BMT_RSV` 或未合法签名的内核/`ROOTFS`**，刷机前请妥善保存工具生成的全量备份。
+- 外部工具：[mtkclient](https://github.com/bkerler/mtkclient)、[Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools)、[Zadig](https://zadig.akeo.ie/)。
+- 本项目仅供个人学习与旧硬件再利用。严禁修改 `pgpt`、`UBOOT`、`NVRAM`、`SEC_RO`、`BMT_RSV` 或刷入未签名内核与系统分区，操作前请妥善保存生成的全量备份。
