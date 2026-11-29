@@ -170,7 +170,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
+def main() -> int:
     global log_f
     args = parse_args()
 
@@ -205,7 +205,7 @@ def main() -> None:
                 while has_brom_usb():
                     if time.time() - t0 > args.wait_timeout:
                         log("TIMEOUT waiting for unplug.")
-                        return
+                        return 1
                     time.sleep(0.3)
                 time.sleep(0.5)
 
@@ -214,7 +214,7 @@ def main() -> None:
             while not has_brom_usb():
                 if time.time() - t0 > args.wait_timeout:
                     log("TIMEOUT waiting for BROM plug-in.")
-                    return
+                    return 1
                 time.sleep(0.2)
             time.sleep(0.3)
 
@@ -222,7 +222,7 @@ def main() -> None:
         mtk = Mtk(config=cfg, loglevel=30)
         if not mtk.preloader.init(display=False):
             log("ERR: BROM handshake failed.")
-            return
+            return 1
         log(f"BROM OK: hwcode=0x{mtk.config.hwcode:x} hwver=0x{mtk.config.hwver:x}")
 
         # Force iFLYOS lk.bin into Fastboot (0x204330 checks WDT_NONRST_REG 0x10007024 bit 2)
@@ -239,11 +239,11 @@ def main() -> None:
         if not send_da_raw(mtk.preloader, 0x201000, lk_data):
             log("ERR: send_da_raw failed.")
             mtk.port.close()
-            return
+            return 1
         if not jump_da_ex64(mtk.preloader, 0x201000):
             log("ERR: jump_da_ex64 failed.")
             mtk.port.close()
-            return
+            return 1
         mtk.port.close()
 
         log("Waiting for Fastboot device (up to 15s)...")
@@ -263,17 +263,17 @@ def main() -> None:
                 log(f"USB state at +{sec}s:\n{list_mtk_usb() or '(none)'}")
         if not fb_ok:
             log("ERR: Fastboot did not appear.\n" + list_mtk_usb())
-            return
+            return 1
 
         rc, _ = run_cmd([fastboot_exe, "erase", "USRDATA"], timeout=30)
         if rc != 0:
             log("ERR: fastboot erase USRDATA failed! Stopping.")
-            return
+            return 1
 
         rc, _ = run_cmd([fastboot_exe, "flash", "USRDATA", str(args.ubi)], timeout=90)
         if rc != 0:
             log("ERR: fastboot flash USRDATA failed! Stopping.")
-            return
+            return 1
 
         log("USRDATA flashed cleanly! Rebooting speaker into normal Linux OS...")
         run_cmd([fastboot_exe, "reboot"], timeout=15)
@@ -313,10 +313,11 @@ def main() -> None:
             )
         else:
             log("ADB device not listed by adb yet (check USB scan above for 0E8D:2005 driver status).")
+        return 0
     finally:
         if log_f is not None:
             log_f.close()
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

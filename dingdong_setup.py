@@ -442,6 +442,8 @@ def main() -> int:
                 str(args.mtkclient),
                 "--out-dir",
                 str(backup_dir),
+                "--wait-timeout",
+                str(args.wait_timeout),
                 "--log",
                 str(backup_dir / "dump_nand.log"),
             ],

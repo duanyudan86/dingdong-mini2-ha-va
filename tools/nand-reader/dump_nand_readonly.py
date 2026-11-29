@@ -152,10 +152,16 @@ def parse_args() -> argparse.Namespace:
         default=REPO_ROOT / "dump_nand.log",
         help="Log file path (default: ./dump_nand.log)",
     )
+    parser.add_argument(
+        "--wait-timeout",
+        type=int,
+        default=180,
+        help="Seconds to wait for BROM USB connection (default: 180)",
+    )
     return parser.parse_args()
 
 
-def main() -> None:
+def main() -> int:
     global log_f
     args = parse_args()
 
@@ -182,18 +188,18 @@ def main() -> None:
                 log("Existing 0E8D:0003 detected. Waiting for UNPLUG...")
                 t0 = time.time()
                 while has_brom_usb():
-                    if time.time() - t0 > 120:
+                    if time.time() - t0 > args.wait_timeout:
                         log("TIMEOUT waiting for unplug.")
-                        return
+                        return 1
                     time.sleep(0.3)
                 time.sleep(0.5)
 
-            log("Waiting for NEW 0E8D:0003 BROM connection (up to 120s)...")
+            log(f"Waiting for NEW 0E8D:0003 BROM connection (up to {args.wait_timeout}s)...")
             t0 = time.time()
             while not has_brom_usb():
-                if time.time() - t0 > 120:
+                if time.time() - t0 > args.wait_timeout:
                     log("TIMEOUT waiting for BROM plug-in.")
-                    return
+                    return 1
                 time.sleep(0.2)
             time.sleep(0.3)
             log("Detected 0E8D:0003! Handshaking BROM over WinUSB...")
@@ -202,7 +208,7 @@ def main() -> None:
         mtk = Mtk(config=cfg, loglevel=30)
         if not mtk.preloader.init(display=False):
             log("ERR: BROM handshake failed.")
-            return
+            return 1
         ep_in = mtk.port.cdc.EP_IN
         ep_out = mtk.port.cdc.EP_OUT
         log(
@@ -216,11 +222,11 @@ def main() -> None:
         if not send_da_raw(mtk.preloader, 0x201000, payload):
             log("ERR: send_da_raw failed.")
             mtk.port.close()
-            return
+            return 1
         if not jump_da_ex64(mtk.preloader, 0x201000):
             log("ERR: jump_da_ex64 failed.")
             mtk.port.close()
-            return
+            return 1
 
         # NOTE: Do NOT read mtk.port.cdc.buffer — in mtkclient's UsbClass it is a
         # pre-allocated 1 MiB zero-filled scratch array, not an RX FIFO.
@@ -241,7 +247,7 @@ def main() -> None:
         if early[:8] != b"MT8516OK":
             log("ERR: Unexpected banner.")
             mtk.port.close()
-            return
+            return 1
 
         # 1. Verify bidirectional PING
         send_cmd(ep_out, CMD_PING, 0x12345678, 0, 0)
@@ -297,7 +303,7 @@ def main() -> None:
         if nand_id[:2] != b"\x98\xf1":
             log("STOP: NAND ID mismatch; keeping log for diagnosis.")
             mtk.port.close()
-            return
+            return 1
 
         log("CONFIRMED Toshiba 1Gb (128MB) SLC NAND (TC58BVG0S3HTA00)!")
 
@@ -321,7 +327,7 @@ def main() -> None:
         if p0_a != p0_b:
             log("ERR: Page 0 read not deterministic! Stopping.")
             mtk.port.close()
-            return
+            return 1
         p0_ascii = "".join(chr(c) if 32 <= c < 127 else "." for c in p0_a[:64])
         log(f"Page 0 deterministic check PASSED! First 64B ASCII: {p0_ascii}")
 
@@ -387,6 +393,7 @@ def main() -> None:
 
         mtk.port.close()
         log("ALL DONE! Safe to unplug speaker.")
+        return 0
     except Exception as ex:
         log(f"EXCEPTION: {ex}")
         raise
@@ -396,4 +403,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
