@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build a 100% clean, zero-privacy universal USRDATA UBI image for DingDong mini2
-# running the aligned 2018 Factory Baseline (Slot A, ubi.mtd=8), including Unit 1's
-# proven resource-squeezing optimizations (with zero business payload pollution):
+# Build a 100% clean, zero-privacy minimal universal USRDATA UBI image (v2.0) for
+# DingDong mini2 running the aligned 2018 Factory Baseline (Slot A, ubi.mtd=8).
+# Resident services after boot are stripped down to 3 units only:
+#   android-tools-adbd, dropbear, launcher_6627 (+ PID 1 systemd)
+# Key features:
+#   - Writes /data/etc/baseline-version (2018-v2.0.0-minimal)
 #   - 96 MiB ZRAM compressed swap (/dev/zram0, lzo, 4 streams) + audio VM tuning
 #   - noatime,compr=zlib on /data, /data/opt (mtd9), and /data/models (mtd3)
-#   - Stops unused stock daemons (dingdong, daemon.bin, logupload, upgrade_app,
-#     tcpdump, stp_dump, appmainprog, busybox-klogd, busybox-syslog)
-#   - Caps systemd-journald volatile RAM at 2 MiB
+#   - Stops stock cloud/audio bloat AND non-essential system daemons (6627_btservice,
+#     ntpd, busybox-klogd, busybox-syslog, serial-getty/getty, systemd-logind,
+#     dbus, systemd-udevd after cold-plug, systemd-journald, systemd-coredump.socket)
+#   - Preserves escape hatches (/data/etc/keep_btservice, keep_tty, keep_debug_daemons)
+#   - Preserves /data/dingdong/etc/log.txt, /data/nvram, /data/BT_Addr on device
 #   - Auto-mounts Slot B storage volumes (/data/opt & /data/models) on boot
-#   - Excludes /data/nvram, /data/BT_Addr, host keys, and Wi-Fi credentials
+#   - Excludes /data/nvram, /data/BT_Addr, host keys, and Wi-Fi credentials from image
 #
 # Required environment variables:
 #   ADBD_BIN      Path to stock ARM64 adbd binary (for /data/usr/bin/adbd)
@@ -82,7 +87,10 @@ ln -sf dropbearmulti "$STAGE/usr/sbin/dropbear"
 ln -sf dropbearmulti "$STAGE/usr/sbin/dropbearkey"
 ln -sf dropbearmulti "$STAGE/usr/sbin/scp"
 
-echo "[3/5] Installing default /data/etc/shadow (root password: dingdong) and /data/root/.profile..."
+echo "[3/5] Installing default /data/etc/shadow, /data/etc/baseline-version, and /data/root/.profile..."
+printf "2018-v2.0.0-minimal\n" > "$STAGE/etc/baseline-version"
+chmod 644 "$STAGE/etc/baseline-version"
+
 # Default SHA-512 crypt hash for password "dingdong"
 cat > "$STAGE/etc/shadow" << 'EOF'
 root:$6$ddmini2u$MukEMbvXRntF8eJhr7nMH.4Kk4Kx90uknAu8beSx.BuaxPvZnUlfJ8Ow2K29n70aftNNMvHwrvjnYMCVYmu9J0:18000:0:99999:7:::
@@ -159,6 +167,8 @@ After=network.target
 Type=simple
 Environment=PATH=/data/usr/sbin:/data/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=/data/usr/sbin/dropbear -F -E -r /data/etc/dropbear/dropbear_ed25519_host_key -B -p 22
+StandardOutput=null
+StandardError=null
 Restart=always
 RestartSec=3
 
@@ -168,15 +178,15 @@ UNIT
 
 cat > /run/systemd/system/custom-boot.service << 'UNIT'
 [Unit]
-Description=DingDong Custom Boot (Resource Optimization, Expanded Storage & SSH)
+Description=DingDong Custom Boot (Minimal Baseline, Expanded Storage & SSH)
 After=android-tools-adbd.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/data/usr/bin/custom-boot.sh
-StandardOutput=journal
-StandardError=journal
+StandardOutput=null
+StandardError=null
 
 [Install]
 WantedBy=multi-user.target
@@ -265,28 +275,41 @@ log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOG"
 }
 
-log "=== DingDong custom-boot.sh starting ==="
+coldplug_ready() {
+    [ -d /sys/class/net/wlan0 ] && \
+    [ -s /data/BT_Addr ] && \
+    [ -c /dev/stpbt ] && \
+    [ -c /dev/leds_control ] && \
+    [ -e /dev/snd/pcmC0D1c ]
+}
 
-# 1. Stop unused stock cloud, bridge, debug-capture, and duplicate busybox syslog services
+log "=== DingDong custom-boot.sh (v2.0 minimal) starting ==="
+
+# 1. Stop unused stock cloud, bridge, debug-capture, and busybox log services.
 #    Always use --no-block so stopping units inside systemd's boot transaction never deadlocks.
-#    (keep launcher_6627 & 6627_btservice intact for Wi-Fi / BLE)
+#    NEVER stop launcher_6627.service, android-tools-adbd.service, or dropbear.service.
 systemctl stop --no-block dingdong.service upgrade_app.service tcpdump.service stp_dump.service appmainprog.service busybox-klogd.service busybox-syslog.service syslog.socket >/dev/null 2>&1 || true
 killall dingdong daemon.bin logupload upgrade_app tcpdump stp_dump appmainprog klogd syslogd >/dev/null 2>&1 || true
-log "Stopped dingdong, daemon.bin, logupload, upgrade_app, tcpdump, stp_dump, appmainprog, klogd, syslogd"
+log "Stopped initial stock bloat and busybox klogd/syslogd"
 
-# 2. Bind-mount persistent writable /home/root and /etc/shadow + enable noatime,compr=zlib on /data
+# 2. Bind-mount persistent /home/root and /etc/shadow + ensure /data/etc/baseline-version + enable noatime,compr=zlib on /data
+#    NEVER touch /data/dingdong/etc/log.txt, /data/nvram, or /data/BT_Addr.
 mkdir -p /data/root/.ssh /data/etc/dropbear /data/etc/boot.d /data/opt /data/models
 chmod 700 /data/root /data/root/.ssh
 if [ ! -f /data/etc/shadow ]; then
     cp -p /etc/shadow /data/etc/shadow
     chmod 400 /data/etc/shadow
 fi
+if [ ! -s /data/etc/baseline-version ]; then
+    printf "2018-v2.0.0-minimal\n" > /data/etc/baseline-version
+    chmod 644 /data/etc/baseline-version
+fi
 mount -o remount,noatime,compr=zlib /data >/dev/null 2>&1 || true
 grep -q ' /home/root ' /proc/mounts || mount --bind /data/root /home/root
 grep -q ' /etc/shadow ' /proc/mounts || mount --bind /data/etc/shadow /etc/shadow
 log "Remounted /data (noatime,compr=zlib) and bind-mounted /home/root + /etc/shadow"
 
-# 3. Enable 96 MiB ZRAM compressed swap + small-RAM real-time audio VM tuning + cap journald
+# 3. Enable 96 MiB ZRAM compressed swap + small-RAM real-time audio VM tuning
 if [ -b /dev/zram0 ] && ! grep -q '^/dev/zram0 ' /proc/swaps 2>/dev/null; then
     echo 1 > /sys/block/zram0/reset 2>/dev/null || true
     [ -w /sys/block/zram0/max_comp_streams ] && echo 4 > /sys/block/zram0/max_comp_streams 2>/dev/null || true
@@ -298,8 +321,7 @@ echo 30 > /proc/sys/vm/swappiness 2>/dev/null || true
 echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null || true
 echo 10 > /proc/sys/vm/dirty_ratio 2>/dev/null || true
 echo 4096 > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
-journalctl --vacuum-size=2M >/dev/null 2>&1 || true
-log "Enabled 96 MiB ZRAM swap, VM audio tuning, and 2M journald cap"
+log "Enabled 96 MiB ZRAM (lzo) swap and VM audio tuning"
 
 # 4. Generate unique per-device Ed25519 host key if absent and start Dropbear SSH
 if [ -x /data/usr/sbin/dropbear ]; then
@@ -334,7 +356,11 @@ if grep -q 'ubi\.mtd=8' /proc/cmdline && [ "$(cat /sys/class/ubi/ubi0/mtd_num 2>
     fi
 fi
 
-# 6. Set device-unique hostname from own factory wlan0 MAC
+# 6. Wait for cold-plug + NVRAM readiness (up to 10s), then set device-unique hostname
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    coldplug_ready && break
+    sleep 1
+done
 if [ -r /sys/class/net/wlan0/address ]; then
     mac4=$(tr -d ':\n' < /sys/class/net/wlan0/address | tail -c 4 | tr 'A-F' 'a-f')
     [ -n "$mac4" ] && hostname "dingdong-mini2-$mac4" 2>/dev/null || true
@@ -369,15 +395,58 @@ elif [ -r /data/etc/wpa_supplicant.conf ] && grep -q '^[[:space:]]*network[[:spa
     fi
 fi
 
-# 9. Second guard pass for lingering stock processes
+# 9. Second guard pass for lingering/respawned stock processes (including busybox-klogd & syslog)
 sleep 2
-if pidof dingdong >/dev/null 2>&1 || pidof daemon.bin >/dev/null 2>&1 || pidof logupload >/dev/null 2>&1 || pidof appmainprog >/dev/null 2>&1; then
-    systemctl stop --no-block dingdong.service appmainprog.service >/dev/null 2>&1 || true
-    killall -9 dingdong daemon.bin logupload appmainprog >/dev/null 2>&1 || true
-    log "Second-pass cleanup stopped lingering stock processes"
+if pidof dingdong >/dev/null 2>&1 || pidof daemon.bin >/dev/null 2>&1 || pidof logupload >/dev/null 2>&1 || pidof appmainprog >/dev/null 2>&1 || pidof klogd >/dev/null 2>&1 || pidof syslogd >/dev/null 2>&1; then
+    systemctl stop --no-block dingdong.service upgrade_app.service tcpdump.service stp_dump.service appmainprog.service busybox-klogd.service busybox-syslog.service syslog.socket >/dev/null 2>&1 || true
+    killall -9 dingdong daemon.bin logupload upgrade_app tcpdump stp_dump appmainprog klogd syslogd >/dev/null 2>&1 || true
+    log "Second-pass cleanup stopped lingering/respawned stock processes"
 fi
 
-# 10. Run optional user boot hooks in /data/etc/boot.d/*.sh
+# 10. Extreme minimal daemon zeroing (leaving only adbd, dropbear, launcher_6627 + PID 1 systemd)
+#     Honor escape hatches: /data/etc/keep_btservice, /data/etc/keep_tty, /data/etc/keep_debug_daemons
+if [ ! -e /data/etc/keep_btservice ] && [ ! -e /data/etc/keep_debug_daemons ]; then
+    systemctl stop --no-block 6627_btservice.service >/dev/null 2>&1 || true
+    killall -9 btservice >/dev/null 2>&1 || true
+    log "Stopped 6627_btservice.service (raw /dev/stpbt HCI ready)"
+else
+    log "Kept 6627_btservice.service (escape hatch present)"
+fi
+
+if [ ! -e /data/etc/keep_tty ] && [ ! -e /data/etc/keep_debug_daemons ]; then
+    systemctl stop --no-block serial-getty@ttyS0.service getty@tty1.service >/dev/null 2>&1 || true
+    log "Stopped serial-getty@ttyS0 & getty@tty1"
+else
+    log "Kept TTY getty services (escape hatch present)"
+fi
+
+if [ ! -e /data/etc/keep_debug_daemons ]; then
+    systemctl stop --no-block ntpd.service systemd-logind.service dbus.service dbus.socket systemd-coredump.socket >/dev/null 2>&1 || true
+    killall ntpd >/dev/null 2>&1 || true
+
+    if ! coldplug_ready; then
+        for i in 1 2 3 4 5 6; do
+            coldplug_ready && break
+            sleep 1
+        done
+    fi
+    if coldplug_ready; then
+        systemctl stop --no-block systemd-udevd.service systemd-udevd-control.socket systemd-udevd-kernel.socket >/dev/null 2>&1 || true
+        log "Cold-plug & NVRAM verified; stopped systemd-udevd + sockets"
+    else
+        log "WARNING: cold-plug readiness incomplete; keeping systemd-udevd active"
+    fi
+
+    systemctl stop --no-block systemd-journald.service systemd-journald.socket systemd-journald-dev-log.socket systemd-journald-audit.socket >/dev/null 2>&1 || true
+    sleep 0.5
+    rm -rf /run/log/journal >/dev/null 2>&1 || true
+    log "Stopped ntpd, logind, dbus, coredump.socket, and journald + sockets"
+else
+    journalctl --vacuum-size=2M >/dev/null 2>&1 || true
+    log "Kept debug daemons (/data/etc/keep_debug_daemons present); capped journald at 2M"
+fi
+
+# 11. Run optional application boot hooks in /data/etc/boot.d/*.sh
 for script in /data/etc/boot.d/*.sh; do
     if [ -x "$script" ]; then
         log "Running boot hook: $script"
@@ -503,6 +572,8 @@ sed -i 's/\r$//' \
     "$STAGE/usr/bin/dd-init-storage" \
     "$STAGE/usr/bin/custom-boot.sh" \
     "$STAGE/usr/bin/dd-wifi" \
+    "$STAGE/etc/baseline-version" \
+    "$STAGE/etc/boot.d/README.txt" \
     "$STAGE/root/.profile" \
     "$STAGE/etc/shadow"
 

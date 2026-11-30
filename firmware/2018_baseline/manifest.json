@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "target_hardware": "LS-TOP2 (MT8516 / NAND TC58BVG0S3HTA00 128MiB SLC)",
-  "baseline_name": "2018 Factory Baseline + Universal USRDATA",
+  "baseline_name": "2018 Factory Baseline + Minimal Universal USRDATA (v2.0)",
   "expected_uboot_prefix_len": 188924,
   "expected_uboot_prefix_sha256": "fe396a0eba3ec0d185b576027a583a92277570410fa90571b84505b23768b347",
   "uncompressed": {
@@ -29,7 +29,7 @@
     },
     "userdata_universal.ubi": {
       "size": 2228224,
-      "sha256": "9a00775fd2e0eb150a7518c4d3b1f055c0b50c07bc54f1d0f536573c65a2d671"
+      "sha256": "5ebfe0f3fccacd7e9c85d6c9391be0fc1f1ea3fe7fa7b2ce54c77dd4a8d173d2"
     },
     "mtd_flasher": {
       "size": 597944,

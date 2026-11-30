@@ -500,16 +500,18 @@ def main() -> int:
 
     _, status_out = adb_capture(
         adb_exe,
+        "echo BASELINE=$(cat /data/etc/baseline-version 2>/dev/null || echo unknown); "
         "echo MAC=$(cat /sys/class/net/wlan0/address 2>/dev/null || echo unknown); "
         "df -h /data /data/opt /data/models 2>/dev/null || df -h /data; "
         "free -m; "
+        "grep '^AnonPages:' /proc/meminfo 2>/dev/null || true; "
         "cat /proc/swaps; "
-        "systemctl is-active dropbear.service custom-boot.service dingdong.service appmainprog.service || true",
+        "systemctl list-units --type=service --state=running --no-pager 2>/dev/null || true",
         timeout=15,
     )
 
     print("\n============================================================")
-    print("  DingDong mini2 已完成 2018 出厂基线对齐、Root 与性能优化！")
+    print("  DingDong mini2 已完成 2018 出厂基线对齐、极限清零与 Root 就绪！")
     print("============================================================")
     print(status_out)
     print("\n连接方式：")
