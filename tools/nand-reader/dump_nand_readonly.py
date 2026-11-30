@@ -17,6 +17,15 @@ CMD_READ_PAGES = 3
 CMD_PEEK_REG = 4
 CMD_INIT_NFI = 5
 
+NAND_STATUS_READY = 0x40
+NAND_STATUS_FAIL = 0x01
+
+# Both supported chips use 2,048 data bytes + 64 OOB bytes per page.
+NAND_ID_PREFIXES = {
+    b"\x98\xf1": "Toshiba TC58BVG0S3HTA00",
+    b"\xec\xf1\x00\x95\x42\xc6": "Samsung EC F1 00 95 42 C6",
+}
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 
@@ -122,6 +131,24 @@ def peek_regs(ep_out, ep_in, addr: int, count: int = 1):
     send_cmd(ep_out, CMD_PEEK_REG, addr, count, 0)
     raw = usb_read_exact(ep_in, count * 4, timeout_ms=5000)
     return struct.unpack(f"<{count}I", raw)
+
+
+def identify_nand(ep_out, ep_in, label: str = "NAND ID") -> str | None:
+    send_cmd(ep_out, CMD_READ_ID)
+    response = usb_read_exact(ep_in, 16, timeout_ms=8000)
+    nand_id = response[:8]
+    status = response[8]
+    nfi_err = int.from_bytes(response[12:14], "little")
+    log(
+        f"{label}: {nand_id.hex(' ')} status=0x{status:02x} "
+        f"nfi_err=0x{nfi_err:04x} sta_lo=0x{response[14]:02x} fsm=0x{response[15]:02x}"
+    )
+    if nfi_err or not (status & NAND_STATUS_READY) or (status & NAND_STATUS_FAIL):
+        return None
+    for prefix, name in NAND_ID_PREFIXES.items():
+        if nand_id.startswith(prefix):
+            return name
+    return None
 
 
 def parse_args() -> argparse.Namespace:
@@ -274,18 +301,8 @@ def main() -> int:
         log(f"NFI regs [0x00..0x0C]: {[hex(x) for x in nfi_regs]}")
 
         # 5. Read JEDEC ID
-        send_cmd(ep_out, CMD_READ_ID, 0, 0, 0)
-        id_resp = usb_read_exact(ep_in, 16, timeout_ms=8000)
-        nand_id = id_resp[:8]
-        nand_st = id_resp[8]
-        nfi_err = id_resp[12] | (id_resp[13] << 8)
-        nfi_sta_lo, nfi_sta_fsm = id_resp[14], id_resp[15]
-        log(
-            f"NAND ID: {nand_id.hex(' ')} status=0x{nand_st:02x} "
-            f"nfi_err=0x{nfi_err:04x} sta_lo=0x{nfi_sta_lo:02x} fsm=0x{nfi_sta_fsm:02x}"
-        )
-
-        if nand_id[:2] != b"\x98\xf1":
+        nand_model = identify_nand(ep_out, ep_in)
+        if nand_model is None:
             log("Retrying INIT_NFI forcing 26MHz crystal clock (flags=0x0F)...")
             send_cmd(ep_out, CMD_INIT_NFI, 0x44333333, 0x0F, 0)
             init_resp2 = struct.unpack("<4I", usb_read_exact(ep_in, 16, timeout_ms=5000))
@@ -293,19 +310,14 @@ def main() -> int:
                 f"INIT_NFI(26M) resp: mux1=0x{init_resp2[1]:08x} "
                 f"cg1=0x{init_resp2[2]:08x} cg2=0x{init_resp2[3]:08x}"
             )
-            send_cmd(ep_out, CMD_READ_ID, 0, 0, 0)
-            id_resp = usb_read_exact(ep_in, 16, timeout_ms=8000)
-            nand_id = id_resp[:8]
-            nand_st = id_resp[8]
-            nfi_err = id_resp[12] | (id_resp[13] << 8)
-            log(f"NAND ID (26M): {nand_id.hex(' ')} status=0x{nand_st:02x} nfi_err=0x{nfi_err:04x}")
+            nand_model = identify_nand(ep_out, ep_in, "NAND ID (26M)")
 
-        if nand_id[:2] != b"\x98\xf1":
-            log("STOP: NAND ID mismatch; keeping log for diagnosis.")
+        if nand_model is None:
+            log("STOP: Unsupported NAND ID or invalid NAND response; see probe results above.")
             mtk.port.close()
             return 1
 
-        log("CONFIRMED Toshiba 1Gb (128MB) SLC NAND (TC58BVG0S3HTA00)!")
+        log(f"CONFIRMED {nand_model}: 128 MiB SLC NAND (2048+64 B per page).")
 
         def read_pages_batch(start_p: int, count: int):
             send_cmd(ep_out, CMD_READ_PAGES, start_p, count, 2112 | (2 << 16))
