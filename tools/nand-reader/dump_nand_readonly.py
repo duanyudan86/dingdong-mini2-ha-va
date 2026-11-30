@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """MT8516 strictly read-only 128 MB SLC NAND backup controller."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import os
